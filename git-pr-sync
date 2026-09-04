@@ -81,6 +81,8 @@ refresh_cached_behind_base() {
   cached_base=$(git config "branch.${branch}.base" 2>/dev/null || true)
   if [ -n "$cached_base" ]; then
     refresh_behind_base "$cached_base" "$default_branch"
+  else
+    git config --unset "branch.${branch}.behindBase" 2>/dev/null || true
   fi
 }
 

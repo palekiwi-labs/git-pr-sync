@@ -166,6 +166,20 @@ fi
 echo "PASS: Test 4 (Base Preserved Without PR)"
 
 # --------------------------------------------------------------------------
+# Test 4a: No Configured Base Clears Stale Base Drift
+# --------------------------------------------------------------------------
+git config --unset "branch.feature/test-branch.base"
+git config "branch.feature/test-branch.behindBase" "true"
+
+"$SYNC_BIN"
+if git config "branch.feature/test-branch.behindBase" 2>/dev/null; then
+  echo "FAIL: behindBase should be cleared when no base is configured"
+  exit 1
+fi
+
+echo "PASS: Test 4a (No Base Clears Stale Base Drift)"
+
+# --------------------------------------------------------------------------
 # Test 4b: Drift Cleared When Branch Catches Up
 # --------------------------------------------------------------------------
 git merge origin/master --no-edit >/dev/null 2>&1
