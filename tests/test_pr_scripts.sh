@@ -147,19 +147,13 @@ exit 1
 EOF
 
 "$SYNC_BIN"
-# Config must be cleared
-if git config "branch.feature/test-branch.base" 2>/dev/null; then
-  echo "FAIL: base should be cleared"
-  exit 1
-fi
+# The base is branch intent and must survive without a PR.
+[ "$(git config "branch.feature/test-branch.base")" = "master" ] || { echo "FAIL: no-PR sync cleared base"; exit 1; }
 if git config "branch.feature/test-branch.pr" 2>/dev/null; then
   echo "FAIL: pr should be cleared"
   exit 1
 fi
-if git config "branch.feature/test-branch.behindBase" 2>/dev/null; then
-  echo "FAIL: behindBase should be cleared"
-  exit 1
-fi
+[ "$(git config "branch.feature/test-branch.behindBase")" = "true" ] || { echo "FAIL: behindBase should refresh for retained base"; exit 1; }
 # behindDefault is managed by the drift phase and must survive the clear
 [ "$(git config "branch.feature/test-branch.behindDefault")" = "true" ] || { echo "FAIL: behindDefault should survive no-PR clear"; exit 1; }
 
@@ -169,7 +163,7 @@ if "$NUM_BIN" 2>/dev/null; then
   exit 1
 fi
 
-echo "PASS: Test 4 (Cleared on Definitely No PR)"
+echo "PASS: Test 4 (Base Preserved Without PR)"
 
 # --------------------------------------------------------------------------
 # Test 4b: Drift Cleared When Branch Catches Up

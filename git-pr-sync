@@ -132,9 +132,8 @@ if [ "$gh_status" -eq 0 ] && [ -n "$pr_data" ]; then
   fi
 else
   if printf '%s\n' "$err_text" | grep -qiE "no (open )?pull requests? found|could not resolve to a PullRequest"; then
-    git config --unset "branch.${branch}.base" 2>/dev/null || true
     git config --unset "branch.${branch}.pr" 2>/dev/null || true
-    git config --unset "branch.${branch}.behindBase" 2>/dev/null || true
+    refresh_cached_behind_base "$default_branch"
     "$quiet" || printf "\033[32mCleared PR info (not on a PR branch)\033[0m\n" >&2
   else
     refresh_cached_behind_base "$default_branch"
