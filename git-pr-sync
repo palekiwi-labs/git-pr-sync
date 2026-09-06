@@ -18,7 +18,28 @@ case "${1:-}" in
   -q|--quiet)
     quiet=true
     ;;
+  -h|--help)
+    cat <<'EOF'
+Usage: git-pr-sync [-q|--quiet]
+
+Synchronize GitHub PR metadata into native Git config
+(branch.<name>.base, .pr, .behindBase, .behindDefault).
+
+Options:
+  -q, --quiet  Suppress drift notices; config is still updated.
+
+Designed for post-checkout / post-merge / post-rewrite hooks; always
+exits 0 and preserves cached state on network or auth failures.
+EOF
+    exit 0
+    ;;
 esac
+
+# Never let ssh prompt interactively (host-key verification, passphrase):
+# a prompt hangs unattended hook runs. BatchMode turns any prompt into an
+# immediate failure, which the fetch guards below already tolerate. An
+# explicitly exported GIT_SSH_COMMAND wins over this default.
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 
 if ! command -v git >/dev/null 2>&1; then
   exit 0

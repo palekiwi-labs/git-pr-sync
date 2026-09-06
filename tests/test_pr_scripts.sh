@@ -286,4 +286,21 @@ export PATH="$SAVED_PATH"
 
 echo "PASS: Test 8 (Missing gh Tool Refreshes Cached Drift)"
 
+# --------------------------------------------------------------------------
+# Test 9: Help Flag (-h / --help)
+# --------------------------------------------------------------------------
+out_help=$("$SYNC_BIN" --help 2>&1)
+status=$?
+[ "$status" -eq 0 ] || { echo "FAIL: --help should exit 0, got $status"; exit 1; }
+echo "$out_help" | grep -q "Usage: git-pr-sync" || { echo "FAIL: --help should print usage, got: $out_help"; exit 1; }
+echo "$out_help" | grep -q -- "--quiet" || { echo "FAIL: --help should document --quiet"; exit 1; }
+# Help must not perform a sync run: cached state from Test 8 is preserved.
+[ "$(git config "branch.feature/test-branch.base")" = "master" ] || { echo "FAIL: --help must not trigger a sync run"; exit 1; }
+
+out_help_short=$("$SYNC_BIN" -h 2>&1)
+[ "$?" -eq 0 ] || { echo "FAIL: -h should exit 0"; exit 1; }
+[ -n "$out_help_short" ] || { echo "FAIL: -h should print usage"; exit 1; }
+
+echo "PASS: Test 9 (Help Flag)"
+
 echo "ALL TESTS PASSED SUCCESSFULLY!"
