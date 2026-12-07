@@ -29,6 +29,10 @@ across all Git worktrees and retained across branch checkouts.
   Designed for `post-checkout` / `post-merge` hooks; preserves cached state on
   network or authentication failures, retains a configured base when no PR
   exists, refreshes branch drift state, and safely exits with code 0.
+  `git-pr-sync --offline` makes no network call: it skips the fetch and
+  `gh`, and only recomputes `behindBase` and `behindDefault` against the
+  existing remote-tracking refs (about 10 ms). Cached flags are kept when a
+  ref is missing.
 - `get-pr-base`: Pure offline reader (<5ms) resolving base branch via Git
   config (`branch.<branch>.base`), `origin/HEAD`, and local ref heuristics.
 - `get-pr-number`: Pure offline reader (<5ms) returning `branch.<branch>.pr`.
@@ -36,9 +40,16 @@ across all Git worktrees and retained across branch checkouts.
 ## Hook wiring
 
 ```sh
-# .git/hooks/post-checkout, post-merge, post-rewrite
+# .git/hooks/post-checkout
 command -v git-pr-sync >/dev/null 2>&1 && git-pr-sync
+
+# .git/hooks/post-merge, post-rewrite
+command -v git-pr-sync >/dev/null 2>&1 && git-pr-sync --offline
 ```
+
+Checkout is where the PR for the branch can change, so it syncs online.
+A merge or rewrite keeps the same branch, so the offline recompute is enough
+and avoids two GitHub round trips per merge.
 
 A manual base can be set without a PR:
 
