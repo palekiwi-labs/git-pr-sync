@@ -303,4 +303,68 @@ out_help_short=$("$SYNC_BIN" -h 2>&1)
 
 echo "PASS: Test 9 (Help Flag)"
 
+# --------------------------------------------------------------------------
+# Test 10: Offline Mode (no network, drift recomputed from existing refs)
+# --------------------------------------------------------------------------
+cd "$REPO_DIR"
+git fetch origin --quiet
+git config "branch.feature/test-branch.base" "master"
+git config "branch.feature/test-branch.pr" "42"
+git config --unset "branch.feature/test-branch.behindBase" 2>/dev/null || true
+git config --unset "branch.feature/test-branch.behindDefault" 2>/dev/null || true
+
+cat << 'EOF' > "$MOCK_BIN/gh"
+#!/usr/bin/env bash
+echo "FAIL: gh must not run in offline mode" >&2
+touch "$TEMP_ROOT/gh-called"
+exit 1
+EOF
+chmod +x "$MOCK_BIN/gh"
+cat << 'EOF' > "$MOCK_BIN/git"
+#!/usr/bin/env bash
+for a in "$@"; do
+  case "$a" in
+    fetch|remote) touch "$TEMP_ROOT/network-git-called" ;;
+  esac
+done
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$MOCK_BIN/git"
+export REAL_GIT="$(PATH="${PATH#"$MOCK_BIN:"}" command -v git)"
+export TEMP_ROOT
+
+out_offline=$("$SYNC_BIN" --offline 2>&1)
+[ ! -e "$TEMP_ROOT/gh-called" ] || { echo "FAIL: offline run called gh"; exit 1; }
+[ ! -e "$TEMP_ROOT/network-git-called" ] || { echo "FAIL: offline run called git fetch or remote"; exit 1; }
+[ "$(git config "branch.feature/test-branch.behindBase")" = "true" ] || { echo "FAIL: offline should set behindBase from existing refs"; exit 1; }
+[ "$(git config "branch.feature/test-branch.behindDefault")" = "true" ] || { echo "FAIL: offline should set behindDefault from existing refs"; exit 1; }
+[ "$(git config "branch.feature/test-branch.pr")" = "42" ] || { echo "FAIL: offline must keep the cached pr"; exit 1; }
+[ "$(git config "branch.feature/test-branch.base")" = "master" ] || { echo "FAIL: offline must keep the cached base"; exit 1; }
+echo "$out_offline" | grep -q "Cleared PR info" && { echo "FAIL: offline must not clear PR info"; exit 1; }
+
+out_offline_quiet=$("$SYNC_BIN" --offline -q 2>&1)
+[ -z "$out_offline_quiet" ] || { echo "FAIL: --offline -q should be silent, got: $out_offline_quiet"; exit 1; }
+
+git merge origin/master --no-edit >/dev/null 2>&1
+"$SYNC_BIN" --offline
+if git config "branch.feature/test-branch.behindBase" 2>/dev/null; then
+  echo "FAIL: offline should clear behindBase after catching up"
+  exit 1
+fi
+if git config "branch.feature/test-branch.behindDefault" 2>/dev/null; then
+  echo "FAIL: offline should clear behindDefault after catching up"
+  exit 1
+fi
+
+git config "branch.feature/test-branch.behindBase" "true"
+git config "branch.feature/test-branch.base" "no-such-base"
+"$SYNC_BIN" --offline
+[ "$(git config "branch.feature/test-branch.behindBase")" = "true" ] || { echo "FAIL: offline must keep cached behindBase when the base ref is missing"; exit 1; }
+git config "branch.feature/test-branch.base" "master"
+git config --unset "branch.feature/test-branch.behindBase" 2>/dev/null || true
+
+rm -f "$MOCK_BIN/git" "$MOCK_BIN/gh"
+
+echo "PASS: Test 10 (Offline Mode)"
+
 echo "ALL TESTS PASSED SUCCESSFULLY!"

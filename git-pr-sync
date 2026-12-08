@@ -14,26 +14,35 @@
 set -u
 
 quiet=false
-case "${1:-}" in
-  -q|--quiet)
-    quiet=true
-    ;;
-  -h|--help)
-    cat <<'EOF'
-Usage: git-pr-sync [-q|--quiet]
+offline=false
+for arg in "$@"; do
+  case "$arg" in
+    -q|--quiet)
+      quiet=true
+      ;;
+    --offline)
+      offline=true
+      ;;
+    -h|--help)
+      cat <<'EOF'
+Usage: git-pr-sync [-q|--quiet] [--offline]
 
 Synchronize GitHub PR metadata into native Git config
 (branch.<name>.base, .pr, .behindBase, .behindDefault).
 
 Options:
   -q, --quiet  Suppress drift notices; config is still updated.
+  --offline    Make no network call: skip fetch and gh, and recompute
+               the drift flags against the existing remote-tracking
+               refs. Cached flags are kept when a ref is missing.
 
 Designed for post-checkout / post-merge / post-rewrite hooks; always
 exits 0 and preserves cached state on network or auth failures.
 EOF
-    exit 0
-    ;;
-esac
+      exit 0
+      ;;
+  esac
+done
 
 # Never let ssh prompt interactively (host-key verification, passphrase):
 # a prompt hangs unattended hook runs. BatchMode turns any prompt into an
@@ -80,7 +89,9 @@ refresh_behind_base() {
   local default_branch=$2
   local origin_ref="origin/$base"
 
-  if [ "$base" != "$default_branch" ]; then
+  if "$offline"; then
+    git rev-parse --verify --quiet "$origin_ref" >/dev/null 2>&1 || return 0
+  elif [ "$base" != "$default_branch" ]; then
     git fetch origin "$base" --quiet 2>/dev/null || return 0
   fi
 
@@ -110,7 +121,7 @@ refresh_cached_behind_base() {
 # Resolve default branch (pure git, fast & offline).
 default_branch=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
 default_branch=${default_branch#origin/}
-if [ -z "$default_branch" ]; then
+if [ -z "$default_branch" ] && ! "$offline"; then
   git remote set-head origin --auto >/dev/null 2>&1 || true
   default_branch=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
   default_branch=${default_branch#origin/}
@@ -118,18 +129,27 @@ fi
 
 if [ -n "$default_branch" ]; then
   origin_default="origin/$default_branch"
-  if git fetch origin "$default_branch" --quiet 2>/dev/null; then
+  if "$offline"; then
+    if git rev-parse --verify --quiet "$origin_default" >/dev/null 2>&1; then
+      sync_behind_status \
+        "branch.${branch}.behindDefault" \
+        "$origin_default" \
+        "default branch '$default_branch'"
+    fi
+  elif git fetch origin "$default_branch" --quiet 2>/dev/null; then
     sync_behind_status \
       "branch.${branch}.behindDefault" \
       "$origin_default" \
       "default branch '$default_branch'"
   fi
+elif "$offline"; then
+  :
 elif git remote get-url origin >/dev/null 2>&1; then
   git config --unset "branch.${branch}.behindDefault" 2>/dev/null || true
   "$quiet" || printf "\033[33mCould not resolve default branch (origin/HEAD unset); no drift signal\033[0m\n" >&2
 fi
 
-if ! command -v gh >/dev/null 2>&1; then
+if "$offline" || ! command -v gh >/dev/null 2>&1; then
   refresh_cached_behind_base "$default_branch"
   exit 0
 fi
